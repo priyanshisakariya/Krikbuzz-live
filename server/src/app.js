@@ -32,6 +32,16 @@ const createApp = () => {
   // Parse JSON bodies with a safe size limit
   app.use(express.json({ limit: "1mb" }));
 
+  // Root info route (helpful when opening the deployed Render URL directly)
+  app.get("/", (_req, res) => {
+    res.status(200).json({
+      status: "ok",
+      service: "krikbuzz-live-api",
+      health: "/api/health",
+      websocket: "/ws?matchId=demo",
+    });
+  });
+
   // API routes
   app.use("/api/health", healthRoutes);
   app.use("/api/auth", requireDatabase, authRoutes);

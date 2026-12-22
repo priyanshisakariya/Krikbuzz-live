@@ -29,45 +29,59 @@ const startServer = async ({
     };
     server.once("error", onError);
     server.once("listening", onListening);
-    server.listen(port);
+    server.listen(port, "0.0.0.0");
   });
 
   const addr = server.address();
   const activePort = typeof addr === "object" && addr ? addr.port : port;
   console.log(
-    `[server] Krikbuzz Live API listening on http://localhost:${activePort} (${env.nodeEnv})`
+    `[server] Krikbuzz Live API listening on http://0.0.0.0:${activePort} (${env.nodeEnv})`
   );
 
   server.on("error", (err) => {
     console.error("[server] Runtime server error:", err.message);
   });
 
-  if (env.mongoUri) {
+  let dbRetryTimer = null;
+
+  const tryConnectAndStartSimulator = async () => {
+    if (!env.mongoUri) {
+      console.warn(
+        "[startup] MONGO_URI is not configured yet. Database features will stay inactive."
+      );
+      return;
+    }
+
     try {
       await connectDatabase();
+      if (dbRetryTimer) {
+        clearInterval(dbRetryTimer);
+        dbRetryTimer = null;
+      }
+      if (enableSimulator && getDbStatus() === "connected") {
+        try {
+          await startSimulator();
+        } catch (simErr) {
+          console.error("[startup] Failed to start simulator:", simErr.message);
+        }
+      }
     } catch (err) {
       console.error("[startup] Database connection failed:", err.message);
-      if (env.isProduction) {
-        process.exit(1);
-      }
       console.warn(
-        "[startup] Continuing in development mode without a live DB connection."
+        "[startup] Keeping HTTP server alive for /api/health diagnostics and retrying MongoDB connection in 15s..."
       );
+      if (registerSignals && !dbRetryTimer) {
+        dbRetryTimer = setInterval(() => {
+          if (getDbStatus() !== "connected") {
+            tryConnectAndStartSimulator();
+          }
+        }, 15000);
+        dbRetryTimer.unref();
+      }
     }
-  } else {
-    console.warn(
-      "[startup] MONGO_URI is not configured yet. Database features will stay inactive."
-    );
-  }
+  };
 
-  // Start automatic 3-second ball simulator when DB is connected
-  if (enableSimulator && getDbStatus() === "connected") {
-    try {
-      await startSimulator();
-    } catch (err) {
-      console.error("[startup] Failed to start simulator:", err.message);
-    }
-  }
+  await tryConnectAndStartSimulator();
 
   if (registerSignals) {
     let isShuttingDown = false;
@@ -82,6 +96,10 @@ const startServer = async ({
       }, 10000);
       forceExitTimer.unref();
 
+      if (dbRetryTimer) {
+        clearInterval(dbRetryTimer);
+        dbRetryTimer = null;
+      }
       stopSimulator();
       await closeWebSocket();
 
