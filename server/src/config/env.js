@@ -20,7 +20,7 @@ const parseList = (raw) => {
 };
 
 const parseOrigins = (raw) => {
-  const list = parseList(raw);
+  const list = parseList(raw).map((origin) => origin.replace(/\/+$/, ""));
   return list.length > 0 ? list : ["http://localhost:5173"];
 };
 

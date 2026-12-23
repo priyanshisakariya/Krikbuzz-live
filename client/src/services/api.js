@@ -1,8 +1,17 @@
 import axios from "axios";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? "/api" : "http://localhost:5000/api");
+const normalizeApiBaseUrl = (raw) => {
+  if (!raw || !raw.trim()) {
+    return import.meta.env.DEV ? "/api" : "http://localhost:5000/api";
+  }
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (trimmed === "/api" || trimmed.endsWith("/api")) {
+    return trimmed;
+  }
+  return `${trimmed}/api`;
+};
+
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export const getWsBaseUrl = () => {
   if (import.meta.env.VITE_WS_URL) {
@@ -62,10 +71,14 @@ export const extractErrorMessage = (err, fallback = "Something went wrong.") => 
     return err.response.data.error;
   }
   if (err?.response?.status === 500) {
-    return "Backend returned HTTP 500 without a JSON error. Ensure the backend server is running on http://localhost:5000 and check its terminal logs.";
+    return import.meta.env.DEV
+      ? "Backend returned HTTP 500 without a JSON error. Ensure the backend server is running on http://localhost:5000 and check its terminal logs."
+      : "The server encountered an internal error. Please try again in a moment.";
   }
   if (err?.code === "ERR_NETWORK") {
-    return "Cannot reach the backend server. Ensure it is running on http://localhost:5000.";
+    return import.meta.env.DEV
+      ? "Cannot reach the backend server. Ensure it is running on http://localhost:5000."
+      : "Cannot reach the live backend API. Please wait a few seconds (free Render instances wake up from sleep) and try again.";
   }
   return err?.message || fallback;
 };
